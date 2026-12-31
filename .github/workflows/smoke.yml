@@ -1,0 +1,85 @@
+# Runs the async-vet Action as a user would, from GitHub, at one commit of its repository.
+name: Smoke test
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  cold:
+    name: Cold run, fail-on any, and a build error
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - id: strict
+        uses: sonyinteractive/async-vet-lints@ade07435c0780e28de4db9f75e0de4632b76ed09
+        continue-on-error: true
+        with:
+          cache: false
+          fail-on: any
+
+      - id: broken
+        uses: sonyinteractive/async-vet-lints@ade07435c0780e28de4db9f75e0de4632b76ed09
+        continue-on-error: true
+        with:
+          cache: false
+          working-directory: broken
+
+      - name: Check the results
+        env:
+          RESULTS: |
+            strict|${{ steps.strict.outcome }}|${{ steps.strict.outputs.status }}|${{ steps.strict.outputs.findings }}|${{ steps.strict.outputs.report }}
+            broken|${{ steps.broken.outcome }}|${{ steps.broken.outputs.status }}|${{ steps.broken.outputs.findings }}|${{ steps.broken.outputs.report }}
+        # The last field is whether there is a valid report.
+        run: |
+          expected='strict|failure|violations|6|report
+          broken|failure|error|0|report'
+          actual=$(while IFS='|' read -r name outcome status findings report; do
+            [ -n "$name" ] || continue
+            if [ -n "$report" ]; then
+              if jq -e '.schema_version == 1' "$report" >/dev/null; then
+                report=report
+              else
+                report="no valid report at $report"
+              fi
+            fi
+            echo "$name|$outcome|$status|$findings|$report"
+          done <<<"$RESULTS")
+          echo "$actual"
+          [ "$actual" = "$expected" ]
+
+  cached:
+    name: With actions/cache
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - id: cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/async-vet-action
+          key: async-vet-${{ runner.os }}-${{ runner.arch }}-ade0743
+
+      - id: vet
+        uses: sonyinteractive/async-vet-lints@ade07435c0780e28de4db9f75e0de4632b76ed09
+
+      - name: Check the result
+        env:
+          HIT: ${{ steps.cache.outputs.cache-hit }}
+          STATUS: ${{ steps.vet.outputs.status }}
+          FINDINGS: ${{ steps.vet.outputs.findings }}
+        run: |
+          echo "cache hit: ${HIT:-false}; status: $STATUS; findings: $FINDINGS"
+          [ "$STATUS" = passed ] && [ "$FINDINGS" = 6 ]
