@@ -22,14 +22,14 @@ jobs:
           persist-credentials: false
 
       - id: strict
-        uses: sonyinteractive/async-vet-lints@ade07435c0780e28de4db9f75e0de4632b76ed09
+        uses: sonyinteractive/async-vet-lints@8beb6c664e4470b5b67b0e8825bf768b8fc3602f
         continue-on-error: true
         with:
           cache: false
           fail-on: any
 
       - id: broken
-        uses: sonyinteractive/async-vet-lints@ade07435c0780e28de4db9f75e0de4632b76ed09
+        uses: sonyinteractive/async-vet-lints@8beb6c664e4470b5b67b0e8825bf768b8fc3602f
         continue-on-error: true
         with:
           cache: false
@@ -70,10 +70,18 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/async-vet-action
-          key: async-vet-${{ runner.os }}-${{ runner.arch }}-ade0743
+          key: async-vet-${{ runner.os }}-${{ runner.arch }}-8beb6c6
+
+      # A notice, so the result shows in the public check-run annotations.
+      - name: Record what the cache restored
+        env:
+          HIT: ${{ steps.cache.outputs.cache-hit }}
+        run: |
+          tools=$(compgen -G "$HOME/.cache/async-vet-action/*/bin/cargo-async-vet" | wc -l || true)
+          echo "::notice title=cache::cache hit: ${HIT:-false}; restored binaries: $tools"
 
       - id: vet
-        uses: sonyinteractive/async-vet-lints@ade07435c0780e28de4db9f75e0de4632b76ed09
+        uses: sonyinteractive/async-vet-lints@8beb6c664e4470b5b67b0e8825bf768b8fc3602f
 
       - name: Check the result
         env:
